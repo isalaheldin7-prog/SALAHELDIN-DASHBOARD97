@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SALAH-CORE PRO V4</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root { --bg: #020617; --card: #0f172a; --primary: #38bdf8; --success: #22c55e; --danger: #ef4444; --warning: #eab308; --text: #f1f5f9; --border: #1e293b; }
+        * { box-sizing: border-box; font-family: 'Cairo', sans-serif; margin: 0; padding: 0; }
+        body { background: var(--bg); color: var(--text); overflow-x: hidden; transition: 0.3s; }
+        
+        .top-nav { height: 60px; background: var(--card); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 20px; position: fixed; top: 0; width: 100%; z-index: 1001; }
+        .toggle-btn { font-size: 1.5rem; color: var(--primary); cursor: pointer; margin-left: 15px; }
+        
+        /* Sidebar Left */
+        .sidebar { position: fixed; left: 0; top: 60px; width: 250px; height: calc(100% - 60px); background: var(--card); border-right: 1px solid var(--border); padding: 20px; z-index: 1000; transition: 0.3s; transform: translateX(-100%); }
+        .sidebar.open { transform: translateX(0); }
+        .sidebar h2 { color: var(--primary); text-align: center; margin-bottom: 30px; font-size: 1.2rem; border-bottom: 2px solid var(--primary); padding-bottom: 10px; }
+        .sidebar a { display: flex; align-items: center; padding: 12px; color: var(--text); text-decoration: none; border-radius: 8px; margin-bottom: 8px; cursor: pointer; transition: 0.3s; }
+        .sidebar a:hover, .active-link { background: var(--bg); color: var(--primary); border-left: 4px solid var(--primary); }
+
+        .main { padding: 80px 20px 20px 20px; transition: 0.3s; }
+        section { display: none; }
+        section.active { display: block; animation: fadeIn 0.4s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .grid-db { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 25px; }
+        .stat-card { background: var(--card); padding: 15px; border-radius: 12px; border: 1px solid var(--border); text-align: center; }
+        .stat-card small { color: var(--warning); font-size: 0.75rem; display: block; margin-bottom: 5px; }
+        .stat-card b { font-size: 1.2rem; }
+
+        .form-container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; background: var(--card); padding: 25px; border-radius: 15px; border: 1px solid var(--border); max-width: 900px; margin: auto; }
+        input, select { width: 100%; padding: 12px; background: var(--bg); border: 1px solid var(--border); color: #fff; border-radius: 8px; outline: none; }
+        .btn-add { grid-column: span 2; padding: 15px; background: var(--success); border: none; border-radius: 10px; font-weight: bold; cursor: pointer; color: #000; font-size: 1rem; }
+
+        .table-wrap { overflow-x: auto; background: var(--card); border-radius: 12px; border: 1px solid var(--border); }
+        table { width: 100%; border-collapse: collapse; min-width: 1000px; }
+        th { background: rgba(56, 189, 248, 0.1); color: var(--primary); padding: 15px; font-size: 0.8rem; }
+        td { padding: 12px; text-align: center; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+
+<div class="top-nav">
+    <i class="fas fa-bars toggle-btn" onclick="toggleSidebar()"></i>
+    <h3>SALAH-CORE <span style="color: var(--primary);">PRO V4</span></h3>
+</div>
+
+<div class="sidebar" id="sidebar">
+    <h2>القائمة</h2>
+    <a onclick="showSection('dashboard', this)" class="active-link"><i class="fas fa-chart-pie"></i> Dashboard</a>
+    <a onclick="showSection('chart-section', this)"><i class="fas fa-line-chart"></i> Analysis Chart</a>
+    <a onclick="showSection('add-trade', this)"><i class="fas fa-plus-circle"></i> Add Trade</a>
+    <a onclick="showSection('history', this)"><i class="fas fa-history"></i> Trade Log</a>
+    <a onclick="showSection('settings', this)"><i class="fas fa-cog"></i> Settings</a>
+</div>
+
+<div class="main">
+    <section id="dashboard" class="active">
+        <div class="grid-db" id="db-stats"></div>
+        <div style="height: 350px; background: var(--card); padding: 20px; border-radius: 12px;"><canvas id="miniChart"></canvas></div>
+    </section>
+
+    <section id="chart-section">
+        <div style="height: 550px; background: var(--card); padding: 20px; border-radius: 12px;"><canvas id="mainChart"></canvas></div>
+    </section>
+
+    <section id="add-trade">
+        <div class="form-container">
+            <div class="input-group"><label>التاريخ والرمز</label><div style="display:flex; gap:5px;"><input type="date" id="t-date"><input type="text" id="t-sym" placeholder="XAUUSD"></div></div>
+            <div class="input-group"><label>حالة الصفقة</label>
+                <select id="t-status" onchange="handleStatusChange()">
+                    <option value="Target">Target (ربح)</option>
+                    <option value="SL">Stop Loss (خسارة)</option>
+                    <option value="BB">Break Even (نقطة دخول)</option>
+                </select>
+            </div>
+            <div class="input-group"><label>النتيجة $ والعمولة</label><div style="display:flex; gap:5px;"><input type="number" id="t-pnl" placeholder="P&L"><input type="number" id="t-com" value="0"></div></div>
+            <div class="input-group"><label>اللوت والجلسة</label><div style="display:flex; gap:5px;"><input type="number" id="t-lot" step="0.01" placeholder="0.10"><select id="t-session"><option>NY</option><option>LON</option><option>ASIAN</option></select></div></div>
+            <div class="input-group"><label>النفسية</label><select id="t-psych"><option>Confident</option><option>FOMO</option><option>Revenge</option><option>Greed</option></select></div>
+            <div class="input-group"><label>R:R</label><input type="text" id="t-rr" placeholder="1:2"></div>
+            <button class="btn-add" onclick="saveTrade()">حفظ في SALAH-CORE</button>
+        </div>
+    </section>
+
+    <section id="history">
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>#</th><th>التاريخ</th><th>الرمز</th><th>اللوت</th><th>الحالة</th><th>النفسية</th><th>الصافي</th><th>حذف</th></tr></thead>
+                <tbody id="log-body"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section id="settings">
+        <div class="form-container" style="max-width: 500px;">
+            <label>رأس المال</label><input type="number" id="s-cap" value="10000">
+            <label>الهدف</label><input type="number" id="s-tar" value="12000">
+            <label>Max Drawdown %</label><input type="number" id="s-md" value="10">
+            <button class="btn-add" onclick="updateDashboard()">تحديث</button>
+        </div>
+    </section>
+</div>
+
+<script>
+    let trades = JSON.parse(localStorage.getItem('SALAH_V4_DATA')) || [];
+    let charts = {};
+
+    function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+
+    function showSection(id, el) {
+        document.getElementById('sidebar').classList.remove('open');
+        document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.querySelectorAll('.sidebar a').forEach(a => a.classList.remove('active-link'));
+        el.classList.add('active-link');
+        if(id === 'dashboard' || id === 'chart-section') setTimeout(renderCharts, 200);
+    }
+
+    function handleStatusChange() {
+        const status = document.getElementById('t-status').value;
+        const pnlInput = document.getElementById('t-pnl');
+        if(status === 'BB') { pnlInput.value = 0; pnlInput.disabled = true; }
+        else { pnlInput.disabled = false; if(status === 'SL' && pnlInput.value > 0) pnlInput.value = -pnlInput.value; }
+    }
+
+    function saveTrade() {
+        const trade = {
+            id: Date.now(),
+            date: document.getElementById('t-date').value,
+            sym: document.getElementById('t-sym').value.toUpperCase(),
+            lot: document.getElementById('t-lot').value,
+            pnl: parseFloat(document.getElementById('t-pnl').value) || 0,
+            com: parseFloat(document.getElementById('t-com').value) || 0,
+            status: document.getElementById('t-status').value,
+            psych: document.getElementById('t-psych').value,
+            rr: document.getElementById('t-rr').value
+        };
+        trades.push(trade);
+        localStorage.setItem('SALAH_V4_DATA', JSON.stringify(trades));
+        updateDashboard();
+        alert("تم الحفظ!");
+    }
+
+    function updateDashboard() {
+        const cap = parseFloat(document.getElementById('s-cap').value);
+        const tar = parseFloat(document.getElementById('s-tar').value);
+        const mdPer = parseFloat(document.getElementById('s-md').value);
+        let totalNet = 0;
+        trades.forEach(t => totalNet += (t.pnl - t.com));
+        
+        const balance = cap + totalNet;
+        const mdValue = cap - (cap * mdPer / 100);
+
+        document.getElementById('db-stats').innerHTML = `
+            <div class="stat-card"><small>الرصيد</small><b>$${balance.toFixed(2)}</b></div>
+            <div class="stat-card"><small>النمو</small><b style="color:${totalNet>=0?'var(--success)':'var(--danger)'}">${((totalNet/cap)*100).toFixed(2)}%</b></div>
+            <div class="stat-card"><small>باقي للمارجن (MD)</small><b style="color:var(--warning)">$${(balance - mdValue).toFixed(2)}</b></div>
+        `;
+        renderLog();
+    }
+
+    function renderLog() {
+        const body = document.getElementById('log-body');
+        body.innerHTML = '';
+        trades.slice().reverse().forEach((t, i) => {
+            const net = t.pnl - t.com;
+            body.innerHTML += `<tr>
+                <td>${trades.length-i}</td><td>${t.date}</td><td>${t.sym}</td><td>${t.lot}</td>
+                <td style="color:${t.status==='Target'?'var(--success)':'var(--danger)'}">${t.status}</td>
+                <td>${t.psych}</td><td>${net.toFixed(2)}$</td>
+                <td><i class="fas fa-trash" onclick="delTrade(${t.id})" style="cursor:pointer"></i></td>
+            </tr>`;
+        });
+    }
+
+    function renderCharts() {
+        const cap = parseFloat(document.getElementById('s-cap').value);
+        const tar = parseFloat(document.getElementById('s-tar').value);
+        const mdValue = cap - (cap * (parseFloat(document.getElementById('s-md').value)/100));
+
+        let current = cap;
+        let equityData = [cap];
+        let sorted = [...trades].sort((a,b)=>new Date(a.date)-new Date(b.date));
+        sorted.forEach(t => { current += (t.pnl - t.com); equityData.push(current); });
+
+        ['miniChart', 'mainChart'].forEach(id => {
+            const el = document.getElementById(id); if(!el) return;
+            if(charts[id]) charts[id].destroy();
+            charts[id] = new Chart(el.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: equityData.map((_, i) => i),
+                    datasets: [
+                        { label: 'Equity', data: equityData, borderColor: '#38bdf8', borderWidth: 3, tension: 0.3, fill: false },
+                        { label: 'Capital', data: Array(equityData.length).fill(cap), borderColor: '#f1f5f9', borderDash: [5, 5], pointRadius: 0 },
+                        { label: 'Target', data: Array(equityData.length).fill(tar), borderColor: '#22c55e', borderDash: [5, 5], pointRadius: 0 },
+                        { label: 'MD Line', data: Array(equityData.length).fill(mdValue), borderColor: '#ef4444', borderDash: [5, 5], pointRadius: 0 }
+                    ]
+                },
+                options: { maintainAspectRatio: false, scales: { y: { grid: { color: '#1e293b' } } } }
+            });
+        });
+    }
+
+    function delTrade(id) { trades = trades.filter(t => t.id !== id); localStorage.setItem('SALAH_V4_DATA', JSON.stringify(trades)); updateDashboard(); }
+    updateDashboard();
+</script>
+</body>
+</html>
